@@ -1,3 +1,3 @@
-module localhost:3000/Snake/2FA
+module 2FA
 
 go 1.24.5
