@@ -61,4 +61,24 @@ E.g.
 In the go.mod file, it would look like
 `github.com/user-name/repo-name`
 
-`
+---
+
+# Steps for making a 2FA application:
+## QR code scanner to read the Url 
++ `otpauth://totp/Service%20Name:test@example.com?secret=CLAH6OEOV52XVYTKHGKBERP42IUZHY4D&issuer=Example%20Service`
++ In the form of that above
+
+### What can be extracted from QR Code?
++ Name of Email/User
++ Secret
++ Issuer - which service is this QR code/2FA for
+
+
+## TOTP
++ Take the secret and current time to generate a HMAC hash using SHA1 which is 20 bytes long
++ Extract 4 bytes from the hash = 32-bit number
++ Turn them into a number of 4-10 digits
+    + 6 is usually standard
+
+
+
