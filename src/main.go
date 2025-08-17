@@ -17,15 +17,23 @@ func getS(secret string, byteLen int) []byte {
 	return byteArray
 }
 
-func xorPads(byteArray []byte, byteLen int) []byte {
+func xorPads(byteArray []byte, byteLen int, isIpadTrue bool) []byte {
 	//Arrays require constant size definition
 	//This is a slice which can be dynamic
-	var ipadArray = make([]byte, byteLen)
-	for i:=0; i<byteLen; i++ {
-		ipadArray[i] = byteArray[i] ^ 0x36
-		//XOR each byte in byteArray with 0x36
+	var padArray = make([]byte, byteLen)
+	if (isIpadTrue == true) {
+		for i:=0; i<byteLen; i++ {
+			padArray[i] = byteArray[i] ^ 0x36
+			//XOR each byte in byteArray with 0x36
+		}
 	}
-	return ipadArray
+	else {
+		for i:=0; i<byteLen; i++ {
+			padArray[i] = byteArray[i] ^ 0x56
+			//XOR each byte in byteArray with 0x36
+		}
+	}
+	return padArray
 }
 
 
@@ -37,29 +45,53 @@ func timeCounter(timeStep int64, startTime int64) int64 {
 		fmt.Println("Counter far too large - most likely an error")
 		return 0
 	}
-	var counterStep int64 = int64(counterStepFloat)
-	return counterStep
+	var stepNo int64 = int64(counterStepFloat)
+	return stepNo
 }
 
 
-func counterAppend(counterStep int64, ipadArray []byte) []byte {
+func arrayAppend(appendant []byte, origArray []byte) []byte { 
+	var size int = len(origArray) + len(appendant)
+	var appendedArray = make([]byte, size)
+	for i:=0; i<len(origArray); i++ {
+    	appendedArray[i] = ipadArray[i]
+    }
+    for i:=len(origArray); i<size; i++ {
+    	appendedArray[i] = appendant[i-len(origArray)]
+    }
+    return appendedArray
+}
+
+
+
+func counterAppend(stepNo int64, ipadArray []byte) []byte {
 	var counterByte = make([]byte, 4)
 	binary.BigEndian.PutUint32(counterByte, 31415926)
-	var newArray = make([]byte, (len(ipadArray) + 4))
-	for i:=0; i<len(ipadArray); i++ {
-		newArray[i] = ipadArray[i]
-	}
-	for i:=len(ipadArray); i<(len(ipadArray)+4); i++ {
-		newArray[i] = counterByte[i-len(ipadArray)]
-	}
-	return newArray
+	var counterArray = arrayAppend(counterByte, ipadArray)
+	return counterArray
+	
 }
 
-func shaHash(byteArray []byte) []byte {
+func shaHash(preHashArray []byte) []byte {
 	var sha = sha1.New()
-	sha.Write(byteArray)
-	var hashedKey = sha.Sum(nil)
-	return hashedKey
+	sha.Write(preHashArray)
+	var hashArray = sha.Sum(nil)
+	return hashArray
+}
+
+
+
+func ownHMAC(secret string, byteLen int, timeStep int64, startTime int64) []byte {
+	var byteArray = getS(secret, byteLen)
+	var ipadArray = xorPads(byteArray, byteLen, true)
+	var stepNo = timeCounter(timeStep, startTime)
+	var ipadCounterArray = counterAppend(stepCounter, ipadArray) 
+	var ipadSHA = shaHash(ipadCounterArray)
+		
+	var opadArray = xorPads(byteArray, byteLen, false)
+	var padAppend = arrayAppend(ipadSHA, opadArray)
+	var padSHA = shaHash(padAppend)
+	return padSHA
 }
 
 
