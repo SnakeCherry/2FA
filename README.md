@@ -82,3 +82,55 @@ In the go.mod file, it would look like
 
 
 
+---
+
+
+# How does this all work?
+
+## What even is TOTP?
++ TOTP is an algorithm called Time-Based One-Time Password 
++ It is the successor to HOTP which is HMAC-based One-Time Password
+
+### How do TOTP and HOTP link?
++ TOTP = HOTP(K, T), where T = no of time steps taken from T_0(initial counter time) and current Unix time and K = shared secret
++ HOTP(K,C) = Truncate(HMAC-SHA-1(K,C)) where C = counter value, and K = shared secret
+    + Therefore, TOTP(K, T) = Truncate(HMAC-SHA-1(K, T))
+    + Difference now is inclusion of time
+    + T = math.floor[(Current Unix Time - T_0) / X] -> X is value of timestep. E.g. X=30 for 30 seconds
+    + Therefore every 30s T increments by one
+
+## What algorithms can be used to generate the shared secret?
++ HMAC-SHA-1
++ HMAC-SHA-256
++ HMAC-SHA-512
+    + But it depends on what the server provides
+
+
+---
+
+Plan:
+
+Imagine we receive the shared secret through a QR code
++ We need a way to read and decipher the QR Code
+
+Imagine we have the QR Code Text -> 
++ Extract the Service
++ Extract the Name/Email
++ Extract the secret
+
+
+    
+Create a struct -> 
+struct App {
+    Service: String,
+    Name/Email: String,
+    Secret: String,
+    T_0: Int
+    X: Int
+    encryption: Int
+    #For encryption, create a dictionary (1 == HMAC-SHA-1, 2= HMAC-SHA256, 3 = HMAC-SHA-512)
+}
+
+
+
+
