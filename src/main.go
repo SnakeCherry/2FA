@@ -1,43 +1,43 @@
 package main
 
 import (
-	//"2FA/qrreader"
+	"2FA/qrreader"
 	"crypto/sha1"
+	"encoding/base32"
 	"encoding/binary"
 	"fmt"
+	"log/slog"
 	"math"
-	//"strconv"
-	"time"
-	"encoding/base32"
+	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
-func decodeSecret(secret string) ([]byte, error) {
+
+func decodeSecret(secret string, logger *slog.Logger) ([]byte, error) {
 	decodedSecret, err := base32.StdEncoding.DecodeString(strings.ToUpper(secret))
 	if err != nil {
-		fmt.Println("Issue decoding secret: ", err)
+		slog.Error("ERROR - Decoding Secret", slog.String("Error ", err.Error()))
 		return nil, err
 	}
-	fmt.Println("Secret Decoded: ", string(decodedSecret))
 	return decodedSecret, nil
 }
 
-func getS(secret string, byteLen int) []byte {
-	decodedSecret, _ := decodeSecret(secret)
-	fmt.Printf("Decoded secret: (%d bytes): %x\n", len(decodedSecret), decodedSecret);
+func getS(secret string, byteLen int, logger *slog.Logger) []byte {
+	decodedSecret, _ := decodeSecret(secret, logger)
 	var key []byte = decodedSecret
 	var lenS int = len(key)
-	if lenS > 64 {
+	if lenS > byteLen {
 		sum := sha1.Sum(key)
 		key = sum[:]
-		fmt.Printf("Key after hashing (>64): %x\n", key)
 	}
-	if lenS < 64 {
-		paddedKey := make([]byte, 64)
+	if lenS < byteLen {
+		paddedKey := make([]byte, byteLen)
 		copy(paddedKey, key)
 		key = paddedKey
-		fmt.Printf("Key after padding to 64 bytes: %x\n", key)
-		fmt.Printf("Padded Key length: %d bytes\n", len(key))
+		logger.Info("Key after padding to 64 bytes: ", slog.Any("Key",key))
+		logger.Info("No of bytes in key",slog.Int("Length of Key: ", len(key)))
 	}
 	
 	return key
@@ -58,29 +58,31 @@ func xorPads(byteArray []byte, byteLen int, isIpadTrue bool) []byte {
 	return padArray
 }
 
-func timeCounter(timeStep int64, startTime int64) int64 {
+func timeCounter(timeStep int64, startTime int64, logger *slog.Logger) int64 {
 	var timeDiff int64 = time.Now().Unix() - startTime
 	var counterStepFloat float64 = math.Floor(float64(timeDiff) / float64(timeStep))
-	fmt.Println("Counter Value:", counterStepFloat)
+	logger.Info("Counter Value: ", slog.Float64("Float value of Counter:",counterStepFloat))
 	if counterStepFloat >= math.MaxInt64 || counterStepFloat <= math.MinInt64 {
-		fmt.Println("Counter far too large - most likely an error")
+		logger.Error("Counter too large", slog.Float64("Counter Value: ", counterStepFloat))
 		return 0
 	}
 	return int64(counterStepFloat)
 }
 
-func arrayAppend(origArray []byte, appendant []byte) []byte {
+func arrayAppend(origArray []byte, appendant []byte, logger *slog.Logger) []byte {
 	var size int = len(origArray) + len(appendant)
 	var appendedArray = make([]byte, size)
 	copy(appendedArray, origArray)
+	/** Adding appendant onto the end of original array **/
 	copy(appendedArray[len(origArray):], appendant)
+	logger.Info("Array appended successfully")
 	return appendedArray
 }
 
-func counterAppend(stepNo int64, ipadArray []byte) []byte {
+func counterAppend(stepNo int64, ipadArray []byte, logger *slog.Logger) []byte {
 	var counterByte = make([]byte, 8)
 	binary.BigEndian.PutUint64(counterByte, uint64(stepNo))
-	var counterArray = arrayAppend(ipadArray, counterByte)
+	var counterArray = arrayAppend(ipadArray, counterByte, logger)
 	return counterArray
 
 }
@@ -92,44 +94,44 @@ func shaHash(preHashArray []byte) []byte {
 	return hashArray
 }
 
-func ownHMAC(secret string, byteLen int, stepNo int64) []byte {
-	var byteArray = getS(secret, byteLen)
-	fmt.Printf("Padded key (64 bytes): %x\n", byteArray)
+func ownHMAC(secret string, byteLen int, stepNo int64, logger *slog.Logger) []byte {
+	var byteArray = getS(secret, byteLen, logger)
+	//fmt.Printf("Padded key (64 bytes): %x\n", byteArray)
 
 	var ipadArray = xorPads(byteArray, byteLen, true)
-	fmt.Printf("Key XOR ipad (0x36): %x\n", ipadArray)
+	//fmt.Printf("Key XOR ipad (0x36): %x\n", ipadArray)
 
-	var ipadCounterArray = counterAppend(stepNo, ipadArray)
-	fmt.Printf("Inner data (ipad || counter): %x\n", ipadCounterArray)
-    fmt.Printf("Inner data length: %d bytes\n", len(ipadCounterArray))
+	var ipadCounterArray = counterAppend(stepNo, ipadArray, logger)
+//	fmt.Printf("Inner data (ipad || counter): %x\n", ipadCounterArray)
+//    fmt.Printf("Inner data length: %d bytes\n", len(ipadCounterArray))
 
 	var ipadSHA = shaHash(ipadCounterArray)
-	 fmt.Printf("Inner SHA1: %x\n", ipadSHA)
+	//fmt.Printf("Inner SHA1: %x\n", ipadSHA)
 
 	var opadArray = xorPads(byteArray, byteLen, false)
-	fmt.Printf("Key XOR opad (0x5c): %x\n", opadArray)
-	var padAppend = arrayAppend(opadArray, ipadSHA)
-	fmt.Printf("Outer data (opad || innerHash): %x\n", padAppend)
-    fmt.Printf("Outer data length: %d bytes\n", len(padAppend))
+	//fmt.Printf("Key XOR opad (0x5c): %x\n", opadArray)
+	var padAppend = arrayAppend(opadArray, ipadSHA, logger)
+	//fmt.Printf("Outer data (opad || innerHash): %x\n", padAppend)
+    //fmt.Printf("Outer data length: %d bytes\n", len(padAppend))
 
 	var padSHA = shaHash(padAppend)
-	fmt.Printf("Final HMAC: %x\n", padSHA)
+	//fmt.Printf("Final HMAC: %x\n", padSHA)
 
 	return padSHA
 }
 
 func truncate(padSHA []byte) uint32 {
-	fmt.Printf("Full HMAC: %x\n", padSHA)
-	fmt.Printf("HMAC Length: %d bytes\n", len(padSHA))
+	//fmt.Printf("Full HMAC: %x\n", padSHA)
+	//fmt.Printf("HMAC Length: %d bytes\n", len(padSHA))
 	var lastBits byte = padSHA[len(padSHA)-1]
 	var offsetBits byte = lastBits & 0x0F
-	fmt.Printf("Last byte: 0x%02x, Offset: %d\n", lastBits, offsetBits)
+	//fmt.Printf("Last byte: 0x%02x, Offset: %d\n", lastBits, offsetBits)
 	//Last four bits of the last character in padSHA
 	var offsetArr = padSHA[offsetBits : offsetBits+4]
-	fmt.Printf("4 bytes at offset %d: %x\n", offsetBits, offsetArr)
+	//fmt.Printf("4 bytes at offset %d: %x\n", offsetBits, offsetArr)
 	//Clear highest bit (32nd bit) to get a 31-bit value
 	var numOffset = binary.BigEndian.Uint32(offsetArr) & 0x7FFFFFFF
-	fmt.Printf("After clearing MSB: %d\n", numOffset)
+	//fmt.Printf("After clearing MSB: %d\n", numOffset)
 	return numOffset
 }
 
@@ -138,70 +140,67 @@ func digitCreation(truncated uint32, codeLen uint32) string {
     return fmt.Sprintf(format, truncated%uint32(math.Pow10(int(codeLen))))
 }
 
-func singleTOTPCode(secret string, byteLen int, stepNo int64, codeLen uint32) string {
-	padSHA_current := ownHMAC(secret, byteLen, stepNo)
+func singleTOTPCode(secret string, byteLen int, stepNo int64, codeLen uint32, logger *slog.Logger) string {
+	padSHA_current := ownHMAC(secret, byteLen, stepNo, logger)
 	padSHA_truncated := truncate(padSHA_current)
 	return digitCreation(padSHA_truncated, codeLen)
 }
 
-//func multipleTOTPCodes(secret string, byteLen int, stepNo int64, codeLen uint32) []string  {
-//	// Multiple TOTP codes, so one before and one after
-//	padSHA_before := ownHMAC(secret, byteLen, stepNo-1)
-//	padSHA_current := ownHMAC(secret, byteLen, stepNo)
-//	padSHA_after := ownHMAC(secret, byteLen, stepNo+1)
-//    
-//	var padSHA_collection [3][]byte = [3][]byte{padSHA_before, padSHA_current, padSHA_after}
-//	var codeDigits_collection = []string{}
-//	for i:=0; i<3; i++ {
-//		padSHA_truncated := truncate(padSHA_collection[i])
-//		codeDigits_collection = append(codeDigits_collection, digitCreation(padSHA_truncated, codeLen))
-//	}
-//	return codeDigits_collection
-//}
+func multipleTOTPCodes(secret string, byteLen int, stepNo int64, codeLen uint32, logger *slog.Logger) []string  {
+	// Multiple TOTP codes, so one before and one after
+	padSHA_before := ownHMAC(secret, byteLen, stepNo-1, logger)
+	padSHA_current := ownHMAC(secret, byteLen, stepNo, logger)
+	padSHA_after := ownHMAC(secret, byteLen, stepNo+1, logger)
+    
+	var padSHA_collection [3][]byte = [3][]byte{padSHA_before, padSHA_current, padSHA_after}
+	var codeDigits_collection = []string{}
+	for i:=0; i<3; i++ {
+		padSHA_truncated := truncate(padSHA_collection[i])
+		codeDigits_collection = append(codeDigits_collection, digitCreation(padSHA_truncated, codeLen))
+	}
+	return codeDigits_collection
+}
 
-func totpCode() {
-	//var results []qrreader.TOTPParams = qrreader.GetEntries(false, true)
+func totpCode(logger *slog.Logger) {
+	var results []qrreader.TOTPParams = qrreader.GetEntries(false, true)
 	//If you want to export a function, make the function definition in the file, CAPS
-	//var label string
-	//var issuer string
-	var secret string = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"	
+	var label string
+	var issuer string
+	var secret string 
 	var startTime int64 = 0
 	var byteLen int = 64
-	var codeLen uint32 = 8
-	var timeStep int64 = 30
-	var stepNo int64 = timeCounter(timeStep, startTime)
-	fmt.Println(singleTOTPCode(secret, byteLen, stepNo, codeLen))
-	//fmt.Println(multipleTOTPCodes(secret, byteLen, stepNo, codeLen))
-	//for i := 0; i<len(results); i++ {
-	//	secret = results[i].Secret
-	//	label = results[i].Label
-	//	issuer = results[i].Issuer
-	//	var codeLenStr = results[i].Digits
-	//	if codeLenStr == "" {
-	//		codeLenStr = "6"
-	//	}
-	//	codeLen64, err  := strconv.ParseUint(codeLenStr, 10, 32)
-	//	//Returns uint64
-	//	if err != nil {
-	//		fmt.Println("Digits - Conversion Error:", err)
-	//		return
-	//	}
-	//	var codeLen uint32 = uint32(codeLen64)
-	//	var timeStepStr = results[i].Period
-	//	if timeStepStr == "" {
-	//		timeStepStr = "30"
-	//	}
-	//	timeStep, err := strconv.ParseInt(timeStepStr, 10, 64)
-	//	fmt.Println("Timestep: ", timeStep)
-	//	var stepNo int64 = timeCounter(timeStep, startTime) 
-	//	if err != nil {
-	//		fmt.Println("Period - Conversion Error:", err)
-	//		return
-	//	}
-	//	fmt.Println("Label - ", label)
-	//	fmt.Println("Issuer - ", issuer)
-	//	fmt.Println(multipleTOTPCodes(secret, byteLen, stepNo, codeLen))	
-	//}
+	for i := 0; i<len(results); i++ {
+		secret = results[i].Secret
+		label = results[i].Label
+		issuer = results[i].Issuer
+		var codeLenStr = results[i].Digits
+		if codeLenStr == "" {
+			codeLenStr = "6"
+		}
+		codeLen64, err  := strconv.ParseUint(codeLenStr, 10, 32)
+		//Returns uint64
+		if err != nil {
+			logger.Error("ERROR - Digit Conversion", slog.String("Error: ", err.Error()))
+			return
+		}
+		var codeLen uint32 = uint32(codeLen64)
+		var timeStepStr = results[i].Period
+		if timeStepStr == "" {
+			timeStepStr = "30"
+		}
+		timeStep, err := strconv.ParseInt(timeStepStr, 10, 64)
+		logger.Info("Timestep Log: ",slog.Int64("Timestep: ", timeStep))
+		var stepNo int64 = timeCounter(timeStep, startTime, logger) 
+		if err != nil {
+			logger.Error("ERROR - Period Conversion", slog.String("Error: ", err.Error()))
+			return
+		}
+		fmt.Println("Label - ", label)
+		fmt.Println("Issuer - ", issuer)
+		//fmt.Println(singleTOTPCode(secret, byteLen, stepNo, codeLen))
+		fmt.Println("Your Codes:")
+		fmt.Println(multipleTOTPCodes(secret, byteLen, stepNo, codeLen, logger))	
+	}
 	//Sat 16 Aug 2025 00:00:00 BST
 	//var padSHA = ownHMAC(secret, byteLen, timeStep, startTime)
 	//var truncated = truncate(padSHA)
@@ -209,6 +208,12 @@ func totpCode() {
 }
 
 func main() {
-	totpCode()
-
+	logFile, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+	if err != nil {
+		slog.Error("Error - Log File", slog.String("Error: ", err.Error()))
+	}
+	defer logFile.Close()
+	logger := slog.New(slog.NewTextHandler(logFile, nil))
+	totpCode(logger)
+   /** Setup logging **/
 }
