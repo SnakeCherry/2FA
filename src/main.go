@@ -195,11 +195,14 @@ func totpCode(logger *slog.Logger) {
 			logger.Error("ERROR - Period Conversion", slog.String("Error: ", err.Error()))
 			return
 		}
+
 		fmt.Println("Label - ", label)
 		fmt.Println("Issuer - ", issuer)
-		//fmt.Println(singleTOTPCode(secret, byteLen, stepNo, codeLen))
-		fmt.Println("Your Codes:")
-		fmt.Println(multipleTOTPCodes(secret, byteLen, stepNo, codeLen, logger))	
+		fmt.Println("Your Code:", singleTOTPCode(secret, byteLen, stepNo, codeLen, logger))
+		fmt.Println()
+
+		//fmt.Println(singleTOTPCode(secret, byteLen, stepNo, codeLen, logger))
+		//fmt.Println(multipleTOTPCodes(secret, byteLen, stepNo, codeLen, logger))	
 	}
 	//Sat 16 Aug 2025 00:00:00 BST
 	//var padSHA = ownHMAC(secret, byteLen, timeStep, startTime)
