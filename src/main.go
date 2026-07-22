@@ -6,9 +6,9 @@ import (
 	"encoding/base32"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +18,7 @@ import (
 func decodeSecret(secret string, logger *slog.Logger) ([]byte, error) {
 	decodedSecret, err := base32.StdEncoding.DecodeString(strings.ToUpper(secret))
 	if err != nil {
-		slog.Error("ERROR - Decoding Secret", slog.String("Error ", err.Error()))
+		logger.Error("ERROR - Decoding Secret", slog.String("Error ", err.Error()))
 		return nil, err
 	}
 	return decodedSecret, nil
@@ -154,7 +154,7 @@ func multipleTOTPCodes(secret string, byteLen int, stepNo int64, codeLen uint32,
     
 	var padSHA_collection [3][]byte = [3][]byte{padSHA_before, padSHA_current, padSHA_after}
 	var codeDigits_collection = []string{}
-	for i:=0; i<3; i++ {
+	for i:=range 3 {
 		padSHA_truncated := truncate(padSHA_collection[i])
 		codeDigits_collection = append(codeDigits_collection, digitCreation(padSHA_truncated, codeLen))
 	}
@@ -169,7 +169,7 @@ func totpCode(logger *slog.Logger) {
 	var secret string 
 	var startTime int64 = 0
 	var byteLen int = 64
-	for i := 0; i<len(results); i++ {
+	for i := range results {
 		secret = results[i].Secret
 		label = results[i].Label
 		issuer = results[i].Issuer
@@ -208,12 +208,15 @@ func totpCode(logger *slog.Logger) {
 }
 
 func main() {
-	logFile, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		slog.Error("Error - Log File", slog.String("Error: ", err.Error()))
-	}
-	defer logFile.Close()
-	logger := slog.New(slog.NewTextHandler(logFile, nil))
+	//logFile, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+	//if err != nil {
+	//	slog.Error("Error - Log File", slog.String("Error: ", err.Error()))
+	//}
+	//defer logFile.Close()
+	//logger := slog.New(slog.NewTextHandler(logFile, nil))
+
+	// Disables logging
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	totpCode(logger)
    /** Setup logging **/
 }
