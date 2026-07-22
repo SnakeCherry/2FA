@@ -62,10 +62,10 @@ func readTOTPTextFile(filepath string) []string {
 		var potentialUriString string = scanner.Text()
 		if strings.HasPrefix(potentialUriString, "otpauth") {
 			uriList = append(uriList, potentialUriString)
-			fmt.Println("Starts with otpauth:// in line")
+			//fmt.Println("Starts with otpauth:// in line")
 		} else if strings.Contains(potentialUriString, "otpauth") {
 			uriList = append(uriList, potentialUriString)
-			fmt.Println("Contains otpauth somwehere in the line")
+			//fmt.Println("Contains otpauth somwehere in the line")
 		}
 
 	}
