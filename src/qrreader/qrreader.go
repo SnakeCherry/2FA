@@ -63,7 +63,6 @@ func readTOTPTextFile(filepath string) []string {
 		if strings.HasPrefix(potentialUriString, "otpauth") {
 			uriList = append(uriList, potentialUriString)
 			fmt.Println("Starts with otpauth:// in line")
-			break
 		} else if strings.Contains(potentialUriString, "otpauth") {
 			uriList = append(uriList, potentialUriString)
 			fmt.Println("Contains otpauth somwehere in the line")
@@ -154,7 +153,7 @@ func readFileRelativeToBinary(filename string) string {
 
 func GetEntries(screenFlag bool, fileFlag bool) []TOTPParams {
 	var uriList []string
-	var filepath string = readFileRelativeToBinary("test_docs/real.txt")
+	var filepath string = readFileRelativeToBinary("test_docs/uni.txt")
 	if screenFlag {
 		uriList = recogniseDataFromQRCode()
 	}
