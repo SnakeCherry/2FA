@@ -1,16 +1,13 @@
 package qrreader
 
 import (
-	"bufio"
 	"fmt"
 	"image"
 	"net/url"
-	"os"
 	"strings"
 
 	"github.com/kbinani/screenshot"
 	"github.com/liyue201/goqr"
-	"path/filepath"
 )
 
 type TOTPParams struct {
@@ -35,6 +32,10 @@ func takeScreenshot() (*image.RGBA, error) {
 
 func recogniseDataFromQRCode() []string {
 	img, err := takeScreenshot()
+	if err != nil {
+		fmt.Println("Screenshot capture failed")
+		return nil
+	}
 	qrCodes, err := goqr.Recognize(img)
 	if err != nil {
 		fmt.Printf("Recognise QR Code failed: %v\n", err)
@@ -42,45 +43,16 @@ func recogniseDataFromQRCode() []string {
 	}
 	var qrCodeList []string
 	for _, qrCode := range qrCodes {
-		fmt.Printf("QR Code Text: %s\n", qrCode.Payload)
 		qrCodeList = append(qrCodeList, string(qrCode.Payload))
 	}
 	return qrCodeList
 
 }
 
-func readTOTPTextFile(filepath string) []string {
-	var uriList []string
-	file, err := os.Open(filepath)
-	if err != nil {
-		fmt.Printf("Error opening file: %v\n", err)
-		return nil
-	}
-	defer file.Close()
-	var scanner *bufio.Scanner = bufio.NewScanner(file)
-	for scanner.Scan() {
-		var potentialUriString string = scanner.Text()
-		if strings.HasPrefix(potentialUriString, "otpauth") {
-			uriList = append(uriList, potentialUriString)
-			//fmt.Println("Starts with otpauth:// in line")
-		} else if strings.Contains(potentialUriString, "otpauth") {
-			uriList = append(uriList, potentialUriString)
-			//fmt.Println("Contains otpauth somwehere in the line")
-		}
-
-	}
-	if err := scanner.Err(); err != nil {
-		fmt.Println("Scanner error:", err)
-	}
-
-	return uriList
-}
-
 func parseTOTPURIfromQRCode(uri string) (*TOTPParams, error) {
 	parsed, err := url.Parse(uri)
 	if err != nil {
-		fmt.Printf("Parse from URI failed: %s\n", err)
-		return nil, err
+		return nil, fmt.Errorf("invalid TOTP URI")
 	}
 	if parsed.Scheme != "otpauth" || parsed.Host != "totp" {
 		fmt.Println("Not a valid TOTP URI")
@@ -134,40 +106,18 @@ func parseTOTPURIfromQRCode(uri string) (*TOTPParams, error) {
 		AdvancedOptions: advancedFlag,
 	}, nil
 
-	//Structure:
-	//otpauth://totp/Service%20Name...?period=30%digits=6&algorithm=SHA1&secret=jadipsjdipad&issuer=Service%20Name
 }
 
-func readFileRelativeToBinary(filename string) string {
-	executablePath, err := os.Executable()
-	if err != nil {
-		fmt.Printf("Failed to get Executable Path: %v\n", err)
-		return ""
-	}
-	var execuatbleDirectory string = filepath.Dir(executablePath)
-	var fullPath string = filepath.Join(execuatbleDirectory, filename)
-	return fullPath
-}
-
-//otpauth://totp/Service%20Name:test@example.com?secret=CLAH6OEOV52XVYTKHGKBERP42IUZHY4D&issuer=Example%20Service
-
-func GetEntries(screenFlag bool, fileFlag bool) []TOTPParams {
-	var uriList []string
-	var filepath string = readFileRelativeToBinary("test_docs/uni.txt")
-	if screenFlag {
-		uriList = recogniseDataFromQRCode()
-	}
-	if fileFlag {
-		uriList = readTOTPTextFile(filepath)
-	}
+// GetEntries reads TOTP entries from QR codes visible on the screen.
+func GetEntries() []TOTPParams {
 	var parsedTOTPList []TOTPParams
-	for i := range len(uriList) {
-		totpParams, err := parseTOTPURIfromQRCode(uriList[i])
+	for _, uri := range recogniseDataFromQRCode() {
+		params, err := parseTOTPURIfromQRCode(uri)
 		if err != nil {
-			fmt.Printf("Failed to parse TOTP URI: %v\n", err)
+			fmt.Println("Failed to parse TOTP URI")
+			continue
 		}
-		parsedTOTPList = append(parsedTOTPList, *totpParams)
+		parsedTOTPList = append(parsedTOTPList, *params)
 	}
 	return parsedTOTPList
-
 }

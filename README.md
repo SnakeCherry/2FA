@@ -10,7 +10,32 @@ Look through these two links
 
 ---
 
-Look at .env files in Go to hide the secret
+## Quick start
+
+1. Copy the example environment file from the repository root:
+
+   ```sh
+   cp .env.example .env
+   chmod 600 .env
+   ```
+
+2. Add your Base32 2FA secret to `.env` (not the full QR code URI):
+
+   ```dotenv
+   TOTP_SECRET=
+   ```
+
+3. Build and run from the repository root:
+
+   ```sh
+   mkdir -p build/out
+   (cd src && go build -o ../build/out/2FA .)
+   ./build/out/2FA
+   ```
+
+   Alternatively, to run directly from `src`, place your `.env` in `src` and run `go run .`.
+
+The program reads `.env` from the current working directory and generates a six-digit SHA-1 TOTP code with a 30-second period. The `.env` file contains your secret in plaintext; keep it private and never commit or share it. The QR reader is retained as a separate package, but is not used by the default CLI.
 
 ---
 ## Using asdf
@@ -31,12 +56,12 @@ E.g. `asdf set golang 1.24.5`
 ---
 ## How to run a program in Go?
 
-`go build main.go`
-`./main`
+`go build .`
+`./2FA`
 
 OR
 
-`go run main.go` - does build and run in one 
+`go run .` - does build and run in one
 
 IF you have multiple go files, `go run .` or `go run file_1.go file_2.go file_3.go`
 
@@ -44,12 +69,10 @@ OR
 
 Depending on Output Location
 
-`go build -o ../build/out`
+`go build -o ../build/out/2FA .`
 Relative to location of main.go
 
-Then go to the `out` folder and do
-`./main`
-To get an output
+Run the built executable from the directory containing your `.env` file.
 
 To begin a project, one needs to initialise it 
 
@@ -65,7 +88,7 @@ In the go.mod file, it would look like
 
 # Steps for making a 2FA application:
 ## QR code scanner to read the Url 
-+ `otpauth://totp/Service%20Name:test@example.com?secret=CLAH6OEOV52XVYTKHGKBERP42IUZHY4D&issuer=Example%20Service`
++ `otpauth://totp/Service%20Name:test@example.com?secret=YOUR_BASE32_SECRET&issuer=Example%20Service`
 + In the form of that above
 
 ### What can be extracted from QR Code?
